@@ -133,7 +133,7 @@ export function extractFormulaQuery(state: EditorState): FormulaQuery | null {
 }
 
 export function extractQueryFromLine(beforeCursor: string, lineFrom = 0): FormulaQuery | null {
-  const match = /\\([\p{L}]+)$/u.exec(beforeCursor);
+  const match = /\\([\p{L}]*)$/u.exec(beforeCursor);
   if (!match || match.index === undefined) return null;
   const slashOffset = match.index;
   let slashRun = 1;
@@ -141,8 +141,7 @@ export function extractQueryFromLine(beforeCursor: string, lineFrom = 0): Formul
     slashRun += 1;
   }
   if (slashRun % 2 === 0) return null;
-  const query = match[1];
-  if (!query) return null;
+  const query = match[1] ?? "";
   const from = lineFrom + slashOffset;
   return { from, to: lineFrom + beforeCursor.length, query, raw: `\\${query}` };
 }

@@ -49,9 +49,10 @@ describe("math query detector", () => {
     });
   });
 
-  it("rejects numbers, escaped command slashes, and missing queries", () => {
+  it("rejects numbers, escaped command slashes, and double slashes", () => {
     expect(extractQueryFromLine("\\li2")).toBeNull();
     expect(extractQueryFromLine("\\\\li")).toBeNull();
-    expect(extractQueryFromLine("\\")).toBeNull();
+    expect(extractQueryFromLine("\\")).toMatchObject({ query: "", from: 0, to: 1 });
+    expect(extractQueryFromLine("\\\\")).toBeNull();
   });
 });

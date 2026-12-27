@@ -106,6 +106,13 @@ export const placeholderField = StateField.define<PlaceholderSession | null>({
     for (const effect of transaction.effects) {
       if (effect.is(setPlaceholderSession)) next = effect.value;
     }
+    // Clear synchronously when the cursor leaves, before another edit can
+    // reuse the previous field. Tab supplies its new index in the same transaction.
+    if (next && transaction.selection) {
+      const range = next.ranges[next.index];
+      const selection = transaction.selection.main;
+      if (!range || selection.from < range.from || selection.to > range.to) return null;
+    }
     if (transaction.isUserEvent("undo") || transaction.isUserEvent("redo")) return null;
     return next;
   },

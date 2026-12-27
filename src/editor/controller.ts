@@ -72,7 +72,6 @@ interface GuidedState {
 
 interface PlaceholderEditState {
   readonly kind: "PlaceholderEdit";
-  readonly candidateId: string;
 }
 
 type ControllerState =
@@ -98,6 +97,8 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
   private suppressedQuery: string | null = null;
   private lastWheelAt = 0;
   private compositionPending = false;
+  private compositionEpoch = 0;
+  private inserting = false;
   private destroyed = false;
   private readonly outsidePointerHandler: (event: PointerEvent) => void;
 
@@ -156,14 +157,29 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
     return true;
   }
 
+  // The mapped field remains alive while a nested completion owns the menu.
+  private resumeEditing(): void {
+    this.surface.hide();
+    const session = this.view.state.field(placeholderField);
+    if (session && this.selectionBelongsToPlaceholder(session)) {
+      this.state = { kind: "PlaceholderEdit" };
+      this.runtime.activate(this);
+    } else {
+      this.state = IDLE;
+      this.runtime.deactivate(this);
+    }
+  }
+
   close(suppressCurrentQuery = false): void {
+    this.compositionEpoch++;
+    this.compositionPending = false;
     if (this.destroyed) return;
     if (suppressCurrentQuery) {
       const query = this.currentQuery();
       this.suppressedQuery = query ? this.queryFingerprint(query) : null;
     }
     if (this.state.kind === "GuidedForm") dispatchGuidedHint(this.view, null);
-    if (this.state.kind === "PlaceholderEdit") dispatchPlaceholderSession(this.view, null);
+    if (this.view.state.field(placeholderField)) dispatchPlaceholderSession(this.view, null);
     this.state = IDLE;
     this.surface.hide();
     this.runtime.deactivate(this);
@@ -171,8 +187,6 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
 
   destroy(): void {
     if (this.destroyed) return;
-    if (this.state.kind === "GuidedForm") dispatchGuidedHint(this.view, null);
-    if (this.state.kind === "PlaceholderEdit") dispatchPlaceholderSession(this.view, null);
     this.destroyed = true;
     this.view.dom.ownerDocument.removeEventListener("pointerdown", this.outsidePointerHandler, true);
     this.surface.destroy();
@@ -180,28 +194,15 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
   }
 
   update(update: ViewUpdate): void {
-    if (this.destroyed) return;
+    if (this.destroyed || this.inserting) return;
+    if (update.docChanged || !update.startState.selection.eq(update.state.selection)) this.suppressedQuery = null;
     if (update.viewportChanged || update.geometryChanged) this.surface.reposition();
 
-    if (this.state.kind === "PlaceholderEdit") {
-      const placeholder = update.state.field(placeholderField);
-      if (!placeholder || update.transactions.some((transaction) => transaction.isUserEvent("undo"))) {
-        this.finishPlaceholderMode(false);
-        return;
-      }
-      if (update.selectionSet && !this.selectionBelongsToPlaceholder(placeholder)) {
-        this.finishPlaceholderMode(true, true);
-      }
-      return;
-    }
+    const session = update.state.field(placeholderField);
+    if (!session && this.state.kind === "PlaceholderEdit") this.resumeEditing();
 
-    if ((this.view.composing || this.compositionPending) && this.state.kind !== "GuidedForm") {
-      this.compositionPending = true;
-      if (this.state.kind === "CandidateOpen" || this.state.kind === "ModeSelect") {
-        this.state = IDLE;
-        this.surface.hide();
-        this.runtime.deactivate(this);
-      }
+    if (this.view.composing || this.compositionPending) {
+      if (this.state.kind === "CandidateOpen" || this.state.kind === "ModeSelect") this.resumeEditing();
       return;
     }
 
@@ -210,35 +211,44 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
       return;
     }
 
-    if (!update.docChanged && !update.selectionSet && this.state.kind !== "Idle") return;
+    if (!update.docChanged && !update.selectionSet) return;
     this.refreshCandidateQuery();
   }
 
+  handleBlur(): boolean {
+    // Some IMEs lose focus without sending compositionend.
+    this.compositionEpoch++;
+    this.compositionPending = false;
+    return false;
+  }
+
   handleCompositionStart(): boolean {
-    if (this.state.kind === "GuidedForm" || this.state.kind === "PlaceholderEdit") return false;
+    if (this.state.kind === "GuidedForm") return false;
+    this.compositionEpoch++;
     this.compositionPending = true;
-    if (this.state.kind === "CandidateOpen" || this.state.kind === "ModeSelect") {
-      this.state = IDLE;
-      this.surface.hide();
-      this.runtime.deactivate(this);
-    }
+    if (this.state.kind === "CandidateOpen" || this.state.kind === "ModeSelect") this.resumeEditing();
     return false;
   }
 
   handleCompositionEnd(): boolean {
-    if (!this.compositionPending) return false;
     this.compositionPending = false;
-    void Promise.resolve().then(() => {
-      if (!this.destroyed && !this.view.composing) this.refreshCandidateQuery();
-    });
+    const epoch = ++this.compositionEpoch;
+    const retry = (remaining: number): void => {
+      if (this.destroyed || epoch !== this.compositionEpoch) return;
+      if (!this.view.composing) this.refreshCandidateQuery();
+      else if (remaining > 0) this.view.dom.ownerDocument.defaultView?.requestAnimationFrame(
+        () => retry(remaining - 1),
+      );
+    };
+    void Promise.resolve().then(() => retry(3));
     return false;
   }
 
   private refreshCandidateQuery(): void {
-    if (this.state.kind !== "Idle" && this.state.kind !== "CandidateOpen") return;
+    if (this.state.kind === "GuidedForm" || this.state.kind === "ModeSelect") return;
     const query = extractFormulaQuery(this.view.state);
     if (!query) {
-      if (this.state.kind === "CandidateOpen") this.close();
+      if (this.state.kind === "CandidateOpen") this.resumeEditing();
       return;
     }
 
@@ -246,35 +256,19 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
     if (this.suppressedQuery === fingerprint) return;
     if (this.suppressedQuery && this.suppressedQuery !== fingerprint) this.suppressedQuery = null;
 
-    if (this.state.kind === "Idle") {
-      const usageSnapshot = this.runtime.getUsageSnapshot();
-      this.openCandidateState({
-        kind: "CandidateOpen",
-        query,
-        candidates: matchCandidates(query.query, CANDIDATE_CATALOG, usageSnapshot).map(
-          (result) => result.candidate,
-        ),
-        selectedIndex: 0,
-        usageSnapshot,
-        manual: false,
-      });
-      return;
-    }
-
-    if (this.state.kind === "CandidateOpen") {
-      const candidates = matchCandidates(
-        query.query,
-        CANDIDATE_CATALOG,
-        this.state.usageSnapshot,
-      ).map((result) => result.candidate);
-      this.state = {
-        ...this.state,
-        query,
-        candidates,
-        selectedIndex: Math.min(this.state.selectedIndex, Math.max(0, candidates.length - 1)),
-      };
-      this.renderCandidates();
-    }
+    const previous = this.state.kind === "CandidateOpen" ? this.state : undefined;
+    const usageSnapshot = previous?.usageSnapshot ?? this.runtime.getUsageSnapshot();
+    const candidates = query.query
+      ? matchCandidates(query.query, CANDIDATE_CATALOG, usageSnapshot).map((result) => result.candidate)
+      : topStructuredCandidates(CANDIDATE_CATALOG, usageSnapshot);
+    this.openCandidateState({
+      kind: "CandidateOpen",
+      query,
+      candidates,
+      selectedIndex: Math.min(previous?.selectedIndex ?? 0, Math.max(0, candidates.length - 1)),
+      usageSnapshot,
+      manual: false,
+    });
   }
 
   handleKeydown(event: KeyboardEvent): boolean {
@@ -282,7 +276,7 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
       this.state.kind === "Idle" ||
       this.state.kind === "GuidedForm" ||
       event.defaultPrevented ||
-      event.isComposing ||
+      event.isComposing || this.compositionPending || this.view.composing ||
       !this.runtime.isActive(this)
     ) {
       return false;
@@ -346,11 +340,13 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
         return true;
       case "Escape":
         this.consume(event);
-        this.close(true);
+        this.suppressedQuery = this.queryFingerprint(this.state.query);
+        this.resumeEditing();
         return true;
       case "ArrowLeft":
       case "ArrowRight":
-        this.close(true);
+        this.suppressedQuery = this.queryFingerprint(this.state.query);
+        this.resumeEditing();
         return false;
       default:
         return false;
@@ -391,9 +387,7 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
       return true;
     }
     if (isPrintableCharacter(event)) {
-      this.state = IDLE;
-      this.surface.hide();
-      this.runtime.deactivate(this);
+      this.resumeEditing();
       return false;
     }
     return false;
@@ -609,23 +603,27 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
     // would make the replacement look like an external mutation of the locked
     // query and deactivate this controller before placeholder mode is installed.
     this.state = IDLE;
-    this.view.dispatch(transaction);
-    this.surface.hide();
-    this.runtime.recordInsertion(stableId);
-    if (absoluteRanges.length > 0) {
-      this.state = { kind: "PlaceholderEdit", candidateId: stableId };
-      this.runtime.activate(this);
-      dispatchPlaceholderSession(this.view, {
-        ranges: absoluteRanges,
-        index: 0,
-        cursorEnd: query.from + formula.cursorEnd,
-      });
-      this.view.focus();
-    } else {
-      this.state = IDLE;
-      this.runtime.deactivate(this);
-      this.view.focus();
+    this.inserting = true;
+    try {
+      this.view.dispatch(transaction);
+      const parent = this.view.state.field(placeholderField);
+      if (absoluteRanges.length > 0) {
+        // Splice the inner fields into the mapped outer Tab order.
+        const ranges = parent ? [...parent.ranges] : [];
+        const index = parent?.index ?? 0;
+        ranges.splice(index, 1, ...absoluteRanges);
+        dispatchPlaceholderSession(this.view, {
+          ranges,
+          index,
+          cursorEnd: parent?.cursorEnd ?? query.from + formula.cursorEnd,
+        });
+      }
+    } finally {
+      this.inserting = false;
     }
+    this.resumeEditing();
+    this.runtime.recordInsertion(stableId);
+    this.view.focus();
   }
 
   private mapLockedQuery(update: ViewUpdate): void {
@@ -656,17 +654,9 @@ export class FormulaPilotController implements FormulaPilotControllerHandle {
     return selection.from >= range.from && selection.to <= range.to;
   }
 
-  private finishPlaceholderMode(clearField = true, deferClear = false): void {
-    if (this.state.kind !== "PlaceholderEdit") return;
+  private finishPlaceholderMode(): void {
     this.state = IDLE;
     this.runtime.deactivate(this);
-    if (!clearField) return;
-    if (deferClear) {
-      void Promise.resolve().then(() => {
-        if (!this.destroyed) dispatchPlaceholderSession(this.view, null);
-      });
-      return;
-    }
     dispatchPlaceholderSession(this.view, null);
   }
 
@@ -723,6 +713,9 @@ export function createFormulaPilotEditorExtension(runtime: FormulaPilotRuntime):
         },
         wheel(event) {
           return this.controller.handleWheel(event);
+        },
+        blur() {
+          return this.controller.handleBlur();
         },
         compositionstart() {
           return this.controller.handleCompositionStart();

@@ -1,6 +1,7 @@
+import type * as QueryDetector from "../src/editor/query-detector";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getCandidate, getDefaultParameterValues } from "../src/core/catalog";
 import { DEFAULT_DATA, DEFAULT_PREFERENCES } from "../src/core/settings";
 import { generateStructuredFormula } from "../src/core/templates";
@@ -210,5 +211,110 @@ describe("placeholder keyboard ownership", () => {
     expect(view.state.selection.main.from).toBe(formula.placeholders[0]?.from);
     expect(view.state.selection.main.to).toBe(formula.placeholders[0]?.to);
     expect(view.state.selection.main.to - view.state.selection.main.from).toBe("a&=b+c\\\\d&=e+f".length);
+  });
+});
+
+// Supply only the math context. Keep the real query parser and CM transactions.
+vi.mock("../src/editor/query-detector", async (importOriginal) => {
+  const original = await importOriginal<typeof QueryDetector>();
+  return {
+    ...original,
+    extractFormulaQuery(state: EditorState) {
+      const selection = state.selection.main;
+      return selection.empty
+        ? original.extractQueryFromLine(state.doc.sliceString(0, selection.head))
+        : null;
+    },
+  };
+});
+
+function editor() {
+  const runtime = new TestRuntime();
+  const view = new EditorView({
+    parent: document.body,
+    extensions: [createFormulaPilotEditorExtension(runtime)],
+  });
+  views.push(view);
+  return {
+    view,
+    type: (text: string) => view.dispatch(view.state.replaceSelection(text)),
+    key: (key: string) => view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    ),
+    check: (state: string) => expect(runtime.controller?.getDebugSnapshot()).toMatchObject({ state }),
+  };
+}
+
+describe("completion recovery", () => {
+  it("opens on a single slash, ignores a row break", () => {
+    const { type, check } = editor();
+    type("\\");
+    check("CandidateOpen");
+    expect(document.querySelector(".formula-pilot-candidate-row")).not.toBeNull();
+    type("\\");
+    check("Idle");
+  });
+
+  it("forgets dismissal when the same prefix is retyped at the same offset", () => {
+    const { view, type, key, check } = editor();
+    type("abc\\f");
+    key("Escape");
+    check("Idle");
+    view.dispatch({ changes: { from: 4, to: 5 } });
+    type("f");
+    check("CandidateOpen");
+  });
+
+  it("keeps the denominator after inserting a nested root into the numerator", () => {
+    const { view, type, key, check } = editor();
+    type("\\分数");
+    key("Enter");
+    key("2");
+    check("PlaceholderEdit");
+    type("\\根式");
+    check("CandidateOpen");
+    key("Enter");
+    key("2");
+    check("PlaceholderEdit");
+    type("123");
+    key("Tab");
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe("b");
+    type("y");
+    key("Tab");
+    check("Idle");
+    expect(view.state.doc.toString()).toBe("\\frac{\\sqrt{123}}{y}");
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+  });
+
+  it("restores outer Tab navigation after dismissing a nested query", () => {
+    const { view, type, key, check } = editor();
+    type("\\分数");
+    key("Enter");
+    key("2");
+    type("\\f");
+    key("Escape");
+    check("PlaceholderEdit");
+    key("Tab");
+    expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe("b");
+  });
+
+  it("recovers after a missing compositionend on blur", () => {
+    const { view, type, check } = editor();
+    view.contentDOM.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    view.contentDOM.dispatchEvent(new FocusEvent("blur"));
+    type("\\f");
+    check("CandidateOpen");
+  });
+
+  it("retries when compositionend precedes the editor's composing reset", async () => {
+    const { view, type, check } = editor();
+    const composing = vi.spyOn(view, "composing", "get").mockReturnValue(true);
+    view.contentDOM.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    type("\\积分");
+    view.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    await Promise.resolve();
+    check("Idle");
+    composing.mockReturnValue(false);
+    await vi.waitFor(() => check("CandidateOpen"));
   });
 });
