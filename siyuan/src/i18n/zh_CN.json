@@ -1,0 +1,12 @@
+{
+  "openFormulaPilot": "打开公式领航员",
+  "insertInlineFormula": "插入行内公式",
+  "insertFormulaBlock": "插入公式块",
+  "insertGuidedFraction": "插入分数模板",
+  "settingsTitle": "公式领航员",
+  "settingPreview": "显示公式预览",
+  "settingNumbers": "启用数字快捷键",
+  "settingHistory": "记录常用候选",
+  "clearHistory": "清除使用历史",
+  "historyCleared": "使用历史已清除"
+}

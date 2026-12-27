@@ -1,0 +1,320 @@
+.formula-pilot-surface {
+  position: fixed;
+  z-index: 9999;
+  left: var(--formula-pilot-left, 50%);
+  top: var(--formula-pilot-top, 50%);
+  width: min(680px, calc(100vw - 20px));
+  max-height: var(--formula-pilot-max-height, calc(100vh - 20px));
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  color: var(--b3-theme-on-background, #222);
+  background: var(--b3-theme-surface, var(--b3-theme-background, #fff));
+  border: 1px solid var(--b3-border-color, rgba(0, 0, 0, 0.12));
+  border-radius: var(--b3-border-radius-b, 8px);
+  box-shadow: var(--b3-dialog-shadow, 0 8px 32px rgba(0, 0, 0, 0.22));
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.formula-pilot-surface.is-hidden {
+  display: none;
+}
+
+.formula-pilot-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.formula-pilot-title {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.formula-pilot-subtitle {
+  flex: 1 1 100%;
+  color: var(--b3-theme-on-surface-light, var(--b3-theme-on-background, #777));
+  font-size: 12px;
+}
+
+.formula-pilot-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 10px;
+}
+
+.formula-pilot-list-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 0.8fr);
+  gap: 10px;
+  min-height: 0;
+}
+
+.formula-pilot-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.formula-pilot-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) minmax(65px, auto);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 8px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.formula-pilot-row:hover,
+.formula-pilot-row.is-selected {
+  background: var(--b3-list-hover, var(--b3-theme-background-light, rgba(128, 128, 128, 0.12)));
+  border-color: var(--b3-border-color, rgba(0, 0, 0, 0.12));
+}
+
+.formula-pilot-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  color: var(--b3-theme-on-surface-light, #777);
+  background: var(--b3-theme-background-light, rgba(128, 128, 128, 0.12));
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.formula-pilot-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.formula-pilot-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.formula-pilot-command,
+.formula-pilot-latex {
+  overflow-wrap: anywhere;
+  color: var(--b3-theme-on-surface-light, var(--b3-theme-on-background, #666));
+  font-family: var(--b3-font-family-code, monospace);
+  font-size: 11px;
+}
+
+.formula-pilot-detail {
+  color: var(--b3-theme-on-surface-light, #888);
+  font-size: 11px;
+  text-align: right;
+}
+
+.formula-pilot-preview {
+  min-width: 0;
+  padding: 8px;
+  background: var(--b3-theme-background-light, rgba(128, 128, 128, 0.07));
+  border-radius: 5px;
+}
+
+.formula-pilot-preview-title {
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+
+.formula-pilot-katex {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 5px 2px;
+  font-size: 1.1em;
+  text-align: center;
+}
+
+.formula-pilot-latex {
+  display: block;
+  max-height: 72px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 5px 7px;
+  white-space: pre-wrap;
+  background: var(--b3-theme-background, transparent);
+  border-radius: 4px;
+}
+
+.formula-pilot-preview-description {
+  margin: 7px 0 0;
+  color: var(--b3-theme-on-surface-light, #888);
+  font-size: 11px;
+}
+
+.formula-pilot-footer,
+.formula-pilot-pager,
+.formula-pilot-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.formula-pilot-footer {
+  margin-top: 8px;
+}
+
+.formula-pilot-range,
+.formula-pilot-help,
+.formula-pilot-empty {
+  color: var(--b3-theme-on-surface-light, #888);
+  font-size: 11px;
+}
+
+.formula-pilot-pager {
+  justify-content: flex-end;
+}
+
+.formula-pilot-page-button,
+.formula-pilot-small-button,
+.formula-pilot-secondary-button,
+.formula-pilot-primary-button {
+  padding: 5px 9px;
+  color: inherit;
+  background: var(--b3-theme-background-light, rgba(128, 128, 128, 0.1));
+  border: 1px solid var(--b3-border-color, rgba(0, 0, 0, 0.12));
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.formula-pilot-primary-button {
+  color: var(--b3-theme-on-primary, #fff);
+  background: var(--b3-theme-primary, #3a84e9);
+  border-color: var(--b3-theme-primary, #3a84e9);
+}
+
+.formula-pilot-help {
+  margin-top: 8px;
+  text-align: right;
+}
+
+.formula-pilot-mode-body {
+  display: grid;
+  gap: 7px;
+}
+
+.formula-pilot-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px;
+  color: inherit;
+  text-align: left;
+  background: var(--b3-theme-background-light, rgba(128, 128, 128, 0.07));
+  border: 1px solid var(--b3-border-color, rgba(0, 0, 0, 0.12));
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.formula-pilot-mode-content,
+.formula-pilot-mode-label,
+.formula-pilot-mode-description {
+  display: block;
+}
+
+.formula-pilot-mode-label {
+  margin-bottom: 2px;
+}
+
+.formula-pilot-mode-description {
+  color: var(--b3-theme-on-surface-light, #888);
+  font-size: 11px;
+}
+
+.formula-pilot-form-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.formula-pilot-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.formula-pilot-field-label {
+  font-weight: 600;
+}
+
+.formula-pilot-control {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.formula-pilot-multiline {
+  resize: vertical;
+}
+
+.formula-pilot-field-help,
+.formula-pilot-field-error {
+  color: var(--b3-theme-on-surface-light, #888);
+  font-size: 11px;
+}
+
+.formula-pilot-field-error {
+  display: none;
+  color: var(--b3-theme-error, #d44);
+}
+
+.formula-pilot-field-error.is-visible {
+  display: block;
+}
+
+.formula-pilot-form-preview {
+  margin-top: 10px;
+  padding: 7px 9px;
+  background: var(--b3-theme-background-light, rgba(128, 128, 128, 0.07));
+  border-radius: 5px;
+}
+
+.formula-pilot-form-preview .formula-pilot-katex {
+  min-height: 32px;
+}
+
+.formula-pilot-form-actions {
+  justify-content: flex-end;
+  margin-top: 9px;
+}
+
+@media (max-width: 620px) {
+  .formula-pilot-list-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formula-pilot-preview {
+    display: none;
+  }
+
+  .formula-pilot-form-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formula-pilot-detail {
+    display: none;
+  }
+}

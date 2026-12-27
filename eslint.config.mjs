@@ -9,6 +9,7 @@ export default defineConfig([
       ".test-vault/**",
       "coverage/**",
       "dist/**",
+      "siyuan/**", // Separate host and build, Obsidian rules do not apply.
       "main.js",
       "node_modules/**",
     ],

@@ -1,0 +1,12 @@
+{
+  "openFormulaPilot": "Open Formula Pilot",
+  "insertInlineFormula": "Insert inline formula",
+  "insertFormulaBlock": "Insert formula block",
+  "insertGuidedFraction": "Insert guided fraction",
+  "settingsTitle": "Formula Pilot",
+  "settingPreview": "Show formula preview",
+  "settingNumbers": "Enable number shortcuts",
+  "settingHistory": "Track frequent candidates",
+  "clearHistory": "Clear usage history",
+  "historyCleared": "Usage history cleared"
+}

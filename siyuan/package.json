@@ -1,0 +1,22 @@
+{
+  "name": "formula-pilot-siyuan",
+  "version": "2.0.2",
+  "private": true,
+  "type": "module",
+  "description": "Guided LaTeX completion for SiYuan desktop.",
+  "scripts": {
+    "build:js": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run typecheck && npm test && npm run build:js",
+    "package": "npm run build && node package.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "fflate": "0.8.2",
+    "jsdom": "29.1.1",
+    "siyuan": "1.2.9",
+    "typescript": "5.8.3",
+    "vitest": "4.1.10"
+  }
+}

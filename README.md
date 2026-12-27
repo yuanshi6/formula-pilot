@@ -1,5 +1,7 @@
 # Formula Pilot
 
+思源笔记桌面版见 [思源插件](siyuan/README.md) 和 [验收清单](docs/SIYUAN_TESTS.md)。两个版本共享 `src/core`，分别构建和安装。以下内容适用于 Obsidian。
+
 Formula Pilot 是一个桌面端 Obsidian 插件，用候选菜单、公式预览和引导表单加速 LaTeX 输入。插件只在有效数学语法节点中工作，支持 Source mode 与 Live Preview；Reading View 不注册输入交互。
 
 当前版本为 `2.0.2`，最低支持 Obsidian `1.12.7`。

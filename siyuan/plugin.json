@@ -1,0 +1,25 @@
+{
+  "name": "formula-pilot",
+  "author": "yuanshi",
+  "url": "https://github.com/yuanshi6/formula-pilot",
+  "version": "2.0.2",
+  "minAppVersion": "3.9.1",
+  "kernels": ["windows", "linux", "darwin", "docker"],
+  "backends": ["windows", "linux", "darwin"],
+  "frontends": ["desktop", "browser-desktop"],
+  "disabledInPublish": true,
+  "publish": { "resources": [], "data": [] },
+  "displayName": {
+    "default": "Formula Pilot",
+    "zh_CN": "Formula Pilot 公式领航员"
+  },
+  "description": {
+    "default": "Guided LaTeX completion and formula templates.",
+    "zh_CN": "LaTeX 智能补全与公式模板。"
+  },
+  "readme": {
+    "default": "README.md",
+    "zh_CN": "README.md"
+  },
+  "keywords": ["latex", "math", "formula", "公式"]
+}
