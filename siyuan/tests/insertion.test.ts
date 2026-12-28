@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Protyle } from "siyuan";
-import { getCurrentEditorRange, insertFormulaAtRange } from "../src/insertion";
+import { getCurrentEditorRange, insertFormulaAtRange, isMathEditorTextarea } from "../src/insertion";
 
 function fixture() {
   const root = document.createElement("div");
@@ -83,4 +83,25 @@ describe("SiYuan formula insertion", () => {
     selection?.addRange(unrelated);
     expect(getCurrentEditorRange(fx.protyle)).toBeUndefined();
   });
+});
+
+it("ignores disabled, closing and non-math mobile sheets", () => {
+  const sheet = document.createElement("div");
+  sheet.className = "editor-tool-sheet";
+  sheet.innerHTML = '<div class="b3-dialog__header">公式</div><textarea class="editor-tool-sheet__text"></textarea>';
+  document.body.append(sheet);
+  try {
+    const field = sheet.querySelector("textarea")!;
+    expect(isMathEditorTextarea(field)).toBe(true);
+    field.readOnly = true;
+    expect(isMathEditorTextarea(field)).toBe(false);
+    field.readOnly = false;
+    sheet.dataset.dialogClosing = "true";
+    expect(isMathEditorTextarea(field)).toBe(false);
+    delete sheet.dataset.dialogClosing;
+    sheet.firstElementChild!.textContent = "备注";
+    expect(isMathEditorTextarea(field)).toBe(false);
+  } finally {
+    sheet.remove();
+  }
 });

@@ -48,6 +48,7 @@ const katexRenderer = (): undefined | { renderToString(latex: string, options: R
 export class FormulaPilotSurface {
   private readonly root: HTMLDivElement;
   private readonly doc: Document;
+  private lastAnchor?: DOMRect;
   private searchInput?: HTMLInputElement;
   private selectedIndex = 0;
   private currentPage = 0;
@@ -69,6 +70,9 @@ export class FormulaPilotSurface {
     this.root.setAttribute("role", "dialog");
     this.root.setAttribute("aria-label", "公式领航员");
     this.root.addEventListener("keydown", this.handleKeydown);
+    this.doc.defaultView?.addEventListener("resize", this.onViewportChange);
+    this.doc.defaultView?.visualViewport?.addEventListener("resize", this.onViewportChange);
+    this.doc.defaultView?.visualViewport?.addEventListener("scroll", this.onViewportChange);
     let lastWheel = -Infinity;
     this.root.addEventListener("wheel", (event) => {
       if (!this.root.classList.contains("is-list") || this.root.scrollHeight > this.root.clientHeight || !event.deltaY) return;
@@ -107,8 +111,16 @@ export class FormulaPilotSurface {
 
   destroy(): void {
     this.root.removeEventListener("keydown", this.handleKeydown);
+    this.doc.defaultView?.removeEventListener("resize", this.onViewportChange);
+    this.doc.defaultView?.visualViewport?.removeEventListener("resize", this.onViewportChange);
+    this.doc.defaultView?.visualViewport?.removeEventListener("scroll", this.onViewportChange);
     this.root.remove();
   }
+
+  private onViewportChange = (): void => {
+    if (!this.isVisible()) return;
+    this.position(this.lastAnchor);
+  };
 
   renderCandidates(state: CandidateSurfaceState): void {
     // Keep the cursor when a filtered list replaces the search input.
@@ -466,20 +478,28 @@ export class FormulaPilotSurface {
   }
 
   private position(anchor?: DOMRect): void {
+    this.lastAnchor = anchor;
     const margin = 10;
-    const viewportWidth = this.doc.documentElement.clientWidth || window.innerWidth;
-    const viewportHeight = this.doc.documentElement.clientHeight || window.innerHeight;
-    const width = Math.min(680, viewportWidth - margin * 2);
-    const height = Math.min(this.root.scrollHeight || 430, viewportHeight - margin * 2);
+    const windowRef = this.doc.defaultView;
+    const visualViewport = windowRef?.visualViewport;
+    const viewportWidth = visualViewport?.width || this.doc.documentElement.clientWidth || windowRef?.innerWidth || 0;
+    const viewportHeight = visualViewport?.height || this.doc.documentElement.clientHeight || windowRef?.innerHeight || 0;
+    const viewportLeft = visualViewport?.offsetLeft || 0;
+    const viewportTop = visualViewport?.offsetTop || 0;
+    const width = Math.max(0, Math.min(680, viewportWidth - margin * 2));
+    const height = Math.max(0, Math.min(this.root.scrollHeight || 430, viewportHeight - margin * 2));
     const left = anchor
-      ? Math.min(Math.max(margin, anchor.left), Math.max(margin, viewportWidth - width - margin))
-      : Math.max(margin, (viewportWidth - width) / 2);
-    const below = (anchor?.bottom ?? viewportHeight / 2) + 8;
-    const top = below + height <= viewportHeight - margin
+      ? Math.min(Math.max(viewportLeft + margin, anchor.left), Math.max(viewportLeft + margin, viewportLeft + viewportWidth - width - margin))
+      : viewportLeft + Math.max(margin, (viewportWidth - width) / 2);
+    const below = (anchor?.bottom ?? viewportTop + viewportHeight / 2) + 8;
+    const visibleBottom = viewportTop + viewportHeight - margin;
+    const preferredTop = below + height <= visibleBottom
       ? below
-      : Math.max(margin, (anchor?.top ?? viewportHeight / 2) - height - 8);
+      : (anchor?.top ?? viewportTop + viewportHeight / 2) - height - 8;
+    const top = Math.max(viewportTop + margin, Math.min(preferredTop, visibleBottom - height));
     this.root.style.setProperty("--formula-pilot-left", `${Math.round(left)}px`);
     this.root.style.setProperty("--formula-pilot-top", `${Math.round(top)}px`);
-    this.root.style.setProperty("--formula-pilot-max-height", `${Math.round(viewportHeight - top - margin)}px`);
+    this.root.style.setProperty("--formula-pilot-width", `${Math.round(width)}px`);
+    this.root.style.setProperty("--formula-pilot-max-height", `${Math.max(0, Math.round(visibleBottom - top))}px`);
   }
 }

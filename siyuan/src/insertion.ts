@@ -63,17 +63,57 @@ export function getCurrentEditorRange(protyle: Protyle): Range | undefined {
   return range.cloneRange();
 }
 
-export function findOpenMathTextarea(documentRef: Document = document): HTMLTextAreaElement | undefined {
-  const utilities = Array.from(documentRef.querySelectorAll<HTMLElement>(".protyle-util:not(.fn__none)"));
-  for (const util of utilities) {
-    const textarea = util.querySelector<HTMLTextAreaElement>("textarea.b3-text-field");
-    if (!textarea) continue;
+type SiYuanWindow = Window & {
+  siyuan?: {
+    languages?: Record<string, string>;
+    dialogs?: Array<{ element?: HTMLElement }>;
+  };
+};
+
+const isMathTitle = (title: string | undefined, languages?: Record<string, string>): boolean =>
+  !!title && (title === languages?.math || title === languages?.["inline-math"] ||
+    title === "公式" || title === "行内公式");
+
+/** Recognize both the desktop source editor and SiYuan's native mobile math sheets. */
+export function isMathEditorTextarea(textarea: HTMLTextAreaElement): boolean {
+  if (!textarea.isConnected || textarea.disabled || textarea.readOnly || textarea.closest("[inert], .fn__none")) return false;
+  const windowRef = textarea.ownerDocument.defaultView as SiYuanWindow | null;
+  const languages = windowRef?.siyuan?.languages;
+  const util = textarea.closest<HTMLElement>(".protyle-util");
+  if (util && !util.classList.contains("fn__none")) {
     const title = util.querySelector<HTMLElement>(".block__icons .resize__move")?.textContent?.trim();
-    const languages = (documentRef.defaultView as (Window & { siyuan?: { languages?: Record<string, string> } }) | null)
-      ?.siyuan?.languages;
-    if (title === languages?.math || title === languages?.["inline-math"] || title === "公式" || title === "行内公式") {
-      return textarea;
-    }
+    if (isMathTitle(title, languages)) return true;
   }
-  return undefined;
+
+  // Mobile inline-math sheets have only `.editor-tool-sheet__text`; block sheets
+  // add `.editor-tool-sheet__source`. The localized dialog title is the shared
+  // discriminator, so neither variant depends on the optional source class.
+  const sheet = textarea.closest<HTMLElement>(".editor-tool-sheet");
+  if (!sheet || !textarea.matches(".editor-tool-sheet__text") || sheet.dataset.dialogClosing === "true") return false;
+  const title = sheet.querySelector<HTMLElement>(".b3-dialog__header")?.textContent?.trim();
+  return isMathTitle(title, languages);
+}
+
+/** Find a live native math editor, preferring the focused textarea. When a
+ * Protyle root is supplied, accept its desktop editor or the topmost mobile
+ * sheet opened by its render editor. */
+export function findOpenMathTextarea(
+  documentRef: Document = document,
+  editorRoot?: HTMLElement,
+): HTMLTextAreaElement | undefined {
+  const candidates = Array.from(documentRef.querySelectorAll<HTMLTextAreaElement>(
+    ".protyle-util:not(.fn__none) textarea, .editor-tool-sheet textarea.editor-tool-sheet__text",
+  )).filter(isMathEditorTextarea);
+  const windowRef = documentRef.defaultView as SiYuanWindow | null;
+  const dialogs = windowRef?.siyuan?.dialogs;
+  const topDialog = dialogs?.[dialogs.length - 1]?.element;
+  const belongsToRoot = (textarea: HTMLTextAreaElement): boolean => {
+    if (!editorRoot) return true;
+    if (editorRoot.contains(textarea)) return true;
+    const sheet = textarea.closest<HTMLElement>(".editor-tool-sheet");
+    return !!sheet && !!topDialog && topDialog.contains(sheet);
+  };
+  const owned = candidates.filter(belongsToRoot);
+  const active = documentRef.activeElement;
+  return owned.find((textarea) => textarea === active) ?? owned[0];
 }

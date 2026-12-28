@@ -52,3 +52,21 @@ it("Enter advances to denominator, while composition Enter does not submit", () 
   expect(submit).toHaveBeenCalledTimes(1);
   panel.destroy();
 });
+
+it("keeps an offscreen anchor inside the panned viewport after keyboard resize", () => {
+  const viewport = Object.assign(new EventTarget(), { width: 360, height: 720, offsetLeft: 0, offsetTop: 0 });
+  vi.stubGlobal("visualViewport", viewport);
+  const { panel } = setup();
+  try {
+    panel.renderCandidates({ candidates: [], query: "", searchable: true, selectedIndex: 0,
+      anchor: new DOMRect(700, 900, 50, 35) });
+    Object.assign(viewport, { height: 280, offsetTop: 200 });
+    viewport.dispatchEvent(new Event("resize"));
+    const style = document.querySelector<HTMLElement>(".formula-pilot-surface")!.style;
+    expect(style.getPropertyValue("--formula-pilot-top")).toBe("210px");
+    expect(style.getPropertyValue("--formula-pilot-max-height")).toBe("260px");
+  } finally {
+    panel.destroy();
+    vi.unstubAllGlobals();
+  }
+});

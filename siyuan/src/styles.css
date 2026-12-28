@@ -3,7 +3,7 @@
   z-index: 9999;
   left: var(--formula-pilot-left, 50%);
   top: var(--formula-pilot-top, 50%);
-  width: min(680px, calc(100vw - 20px));
+  width: var(--formula-pilot-width, min(680px, calc(100vw - 20px)));
   max-height: var(--formula-pilot-max-height, calc(100vh - 20px));
   overflow: auto;
   box-sizing: border-box;
@@ -315,6 +315,27 @@
   }
 
   .formula-pilot-detail {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .formula-pilot-surface {
+    overscroll-behavior: contain;
+    padding: 9px;
+  }
+
+  .formula-pilot-surface button {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .formula-pilot-surface :is(input, textarea, select) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .formula-pilot-help {
     display: none;
   }
 }

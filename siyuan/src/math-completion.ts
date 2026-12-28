@@ -3,6 +3,7 @@ import { generateBasicFormula } from "../../src/core/templates";
 import { mathCompletionCandidates, findMathCommandQuery } from "./query";
 import type { MathCommandQuery } from "./query";
 import type { FormulaPilotSurface } from "./surface";
+import { isMathEditorTextarea } from "./insertion";
 
 interface PlaceholderRange {
   from: number;
@@ -260,14 +261,7 @@ export class NativeMathCompletion {
   };
 
   private isMathEditor(textarea: HTMLTextAreaElement): boolean {
-    const util = textarea.closest<HTMLElement>(".protyle-util");
-    if (!util || util.classList.contains("fn__none")) return false;
-    const title = util.querySelector<HTMLElement>(".block__icons .resize__move")?.textContent?.trim();
-    if (!title) return false;
-    const language = (window as Window & {
-      siyuan?: { languages?: Record<string, string> };
-    }).siyuan?.languages;
-    return title === language?.math || title === language?.["inline-math"] || title === "公式" || title === "行内公式";
+    return isMathEditorTextarea(textarea);
   }
 
   private refresh(textarea: HTMLTextAreaElement): void {

@@ -1,9 +1,9 @@
 {
   "name": "formula-pilot-siyuan",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Guided LaTeX completion for SiYuan desktop.",
+  "description": "Guided LaTeX completion for SiYuan desktop and mobile.",
   "scripts": {
     "build:js": "node build.mjs",
     "typecheck": "tsc --noEmit",

@@ -1,6 +1,6 @@
+import { readStorage, mergePending } from "./storage";
 import {
   DEFAULT_DATA,
-  loadFormulaPilotData,
   recordUsage,
 } from "../../src/core/settings";
 import type { FormulaPilotData, FormulaPilotPreferences } from "../../src/core/settings";
@@ -50,6 +50,14 @@ const isFunctionCandidate = (candidate: CandidateDefinition): candidate is Funct
 export default class FormulaPilotSiYuanPlugin extends Plugin {
   private pluginData: FormulaPilotData = structuredClone(DEFAULT_DATA);
   private canPersist = true;
+  private baseline = DEFAULT_DATA;
+  private storageQueue = Promise.resolve();
+
+  private enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.storageQueue.then(operation);
+    this.storageQueue = result.catch(() => {});
+    return result;
+  }
   private saveTimer?: number;
   private surface?: FormulaPilotSurface;
   private mathCompletion?: NativeMathCompletion;
@@ -66,8 +74,8 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
   private pendingListKind: "picker" | "math" | "direct" = "picker";
 
   override async onload(): Promise<void> {
-    const loaded = loadFormulaPilotData(await this.loadData(STORAGE_NAME));
-    this.pluginData = loaded.data;
+    const loaded = readStorage(await this.loadData(STORAGE_NAME));
+    this.baseline = this.pluginData = loaded.data;
     this.canPersist = loaded.canPersist;
     this.surface = new FormulaPilotSurface(this.makeSurfaceCallbacks());
     this.surface.setPreferences({
@@ -98,26 +106,31 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
     if (this.surface?.isVisible() && !this.surface.contains(event.target)) this.closeSurface();
   };
 
-  override onunload(): void {
+  override onunload(): Promise<void> {
     document.removeEventListener("pointerdown", this.onOutside, true);
     this.eventBus.off("switch-protyle", this.onSwitch);
     this.mathCompletion?.destroy(document);
     this.surface?.destroy();
     this.mathCompletion = undefined;
     this.surface = undefined;
-    this.flushSave();
     this.pendingTarget = undefined;
+    return this.flushSave();
   }
 
   override async onDataChanged(): Promise<void> {
-    const loaded = loadFormulaPilotData(await this.loadData(STORAGE_NAME));
-    this.pluginData = loaded.data;
-    this.canPersist = loaded.canPersist;
-    this.surface?.setPreferences({
-      showPreview: this.pluginData.preferences.showPreview,
-      numberShortcuts: this.pluginData.preferences.enableNumberShortcuts,
+    await this.enqueue(async () => {
+      const loaded = readStorage(await this.loadData(STORAGE_NAME));
+      this.pluginData = loaded.canPersist && this.canPersist
+        ? mergePending(this.baseline, this.pluginData, loaded.data)
+        : loaded.data;
+      this.baseline = loaded.data;
+      this.canPersist = loaded.canPersist;
+      this.surface?.setPreferences({
+        showPreview: this.pluginData.preferences.showPreview,
+        numberShortcuts: this.pluginData.preferences.enableNumberShortcuts,
+      });
+      // A sync notification must not discard a form being edited.
     });
-    this.closeSurface();
   }
 
   private makeSurfaceCallbacks(): SurfaceCallbacks {
@@ -208,7 +221,7 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
   }
 
   private setupSettings(): void {
-    const setting = new Setting({ width: "520px" });
+    const setting = new Setting({ width: "min(520px, 94vw)" });
     this.setting = setting;
     const addCheckbox = (key: keyof Pick<FormulaPilotPreferences, "showPreview" | "enableNumberShortcuts" | "trackUsage">, title: string) => {
       setting.addItem({
@@ -317,6 +330,7 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
     if (target.kind === "math") {
       this.mathCompletion?.insertGenerated(target.completion, formula);
     } else {
+      const previousSheet = document.querySelector(".editor-tool-sheet:not([data-dialog-closing=true])");
       const result = insertFormulaAtRange(target.protyle, formula.latex, this.outputKind, target.range, true);
       if (!result) {
         showMessage("公式没有插入：当前编辑位置已变化，请重新打开公式领航员。", 5000, "error");
@@ -324,11 +338,15 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
         return;
       }
       if (formula.placeholders.length > 0) {
-        window.setTimeout(() => {
-          const textarea = findOpenMathTextarea(document);
-          if (!textarea || !target.protyle.protyle.element.contains(textarea)) return;
-          if (textarea) this.mathCompletion?.setPlaceholderSession(textarea, formula, 0);
-        }, 0);
+        const root = target.protyle.protyle.element;
+        const textarea = findOpenMathTextarea(document, root);
+        if (textarea && !previousSheet?.contains(textarea)) {
+          window.setTimeout(() => {
+            if (findOpenMathTextarea(document, root) === textarea) {
+              this.mathCompletion?.setPlaceholderSession(textarea, formula, 0);
+            }
+          }, 0);
+        }
       }
     }
     if (record) this.recordInsertion(candidate.stableId);
@@ -496,14 +514,18 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
   }
 
   private async clearUsageHistory(): Promise<void> {
-    this.pluginData = { ...this.pluginData, usage: {}, lastModeByTemplateId: {} };
-    if (this.canPersist) {
-      try {
-        await this.saveData(STORAGE_NAME, this.pluginData);
-      } catch (error) {
-        showMessage(`使用历史未能清除：${String(error)}`, 5000, "error");
-        return;
-      }
+    try {
+      await this.enqueue(async () => {
+        if (!this.canPersist) throw new Error("数据格式不兼容");
+        const previous = this.pluginData;
+        const cleared = { ...previous, usage: {}, lastModeByTemplateId: {} };
+        await this.saveData(STORAGE_NAME, cleared);
+        this.baseline = cleared;
+        this.pluginData = mergePending(previous, this.pluginData, cleared);
+      });
+    } catch (error) {
+      showMessage(`使用历史未能清除：${String(error)}`, 5000, "error");
+      return;
     }
     showMessage(this.text("historyCleared", "使用历史已清除"));
     this.closeSurface();
@@ -518,16 +540,21 @@ export default class FormulaPilotSiYuanPlugin extends Plugin {
     }, 400);
   }
 
-  private flushSave(): void {
-    if (!this.canPersist || this.saveTimer === undefined) return;
+  private flushSave(): Promise<void> {
+    if (!this.canPersist || this.saveTimer === undefined) return this.storageQueue;
     window.clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
-    void this.saveCurrentData();
+    return this.saveCurrentData();
   }
 
   private async saveCurrentData(): Promise<void> {
     try {
-      await this.saveData(STORAGE_NAME, this.pluginData);
+      await this.enqueue(async () => {
+        if (!this.canPersist) return;
+        const snapshot = this.pluginData;
+        await this.saveData(STORAGE_NAME, snapshot);
+        this.baseline = snapshot;
+      });
     } catch (error) {
       showMessage(`公式领航员设置保存失败：${String(error)}`, 5000, "error");
     }
